@@ -442,16 +442,22 @@ static void test_gnss_inputs(void) {
   OK(cpv_get_field(v, "gnss_ubx_response", response, 20));
   CHECK(response[0] == 2 && response[10] == 1.1, "repeated request ID reapplied changed payload");
 
-  command[0] = 3; command[2] = 8; command[3] = 0;
+  command[0] = 3; command[2] = 0x16; command[3] = 0;
   OK(cpv_set_gnss_ubx_command(v, command, 20));
   OK(cpv_advance_to(v, 0.003, NULL));
   OK(cpv_get_field(v, "gnss_ubx_response", response, 20));
-  CHECK(response[0] == 3 && response[3] == 4 && response[10] == 1.1,
-        "unmodeled request changed configuration or fabricated acceptance");
+  CHECK(response[0] == 3 && response[3] == 4,
+        "unmodeled request fabricated acceptance");
+  command[0] = 4; command[2] = 36;
+  OK(cpv_set_gnss_ubx_command(v, command, 20));
+  OK(cpv_advance_to(v, 0.004, NULL));
+  OK(cpv_get_field(v, "gnss_ubx_response", response, 20));
+  CHECK(response[0] == 4 && response[3] == 1 && response[10] == 1.1,
+        "unmodeled request changed configuration");
   OK(cpv_advance_to(v, 0.201, NULL));
-  double pvt[14] = {0};
-  OK(cpv_get_field(v, "gnss_ubx_pvt", pvt, 14));
-  CHECK(pvt[0] == 2 && pvt[3] == 3 && pvt[4] == 0,
+  double pvt[26] = {0};
+  OK(cpv_get_field(v, "gnss_ubx_pvt", pvt, 26));
+  CHECK(pvt[0] == 2 && fabs(pvt[1] - 0.2) < 1e-9 && pvt[3] == 3 && pvt[4] == 0 && pvt[14] == 1,
         "PDOP change did not affect the next acquisition's validity");
   command[0] = 2147483647.0; command[2] = 36;
   OK(cpv_set_gnss_ubx_command(v, command, 20));

@@ -145,19 +145,23 @@ static void compare_run(const cpv_model_t *m) {
       break;
     }
     if (i == 1 && ubx) {
-      double response_a[20] = {0}, response_b[20] = {0}, pvt_a[14] = {0}, pvt_b[14] = {0};
+      double response_a[20] = {0}, response_b[20] = {0};
       CHECK(cpv_get_field(a, "gnss_ubx_response", response_a, 20) == CPV_OK &&
-            cpv_get_field(b, "gnss_ubx_response", response_b, 20) == CPV_OK &&
-            cpv_get_field(a, "gnss_ubx_pvt", pvt_a, 14) == CPV_OK &&
-            cpv_get_field(b, "gnss_ubx_pvt", pvt_b, 14) == CPV_OK, "%s: M9N fields", m->name);
+            cpv_get_field(b, "gnss_ubx_response", response_b, 20) == CPV_OK, "%s: M9N response", m->name);
       for (size_t k = 0; k < 20; k++)
         CHECK(response_a[k] == response_b[k], "%s: M9N response[%zu] differs", m->name, k);
-      for (size_t k = 0; k < 14; k++)
-        CHECK(pvt_a[k] == pvt_b[k], "%s: M9N PVT[%zu] differs", m->name, k);
       CHECK(response_a[0] == 1 && response_a[1] == 6 && response_a[2] == 36 && response_a[3] == 1 &&
             response_a[10] == 3 && response_a[14] == 0, "%s: initial M9N readback", m->name);
-      CHECK(pvt_a[0] == 1 && pvt_a[1] == 0 && pvt_a[3] == 3 && pvt_a[4] == 1,
-            "%s: initial coherent valid M9N acquisition", m->name);
+    }
+    if ((i == 1 || i == 51) && ubx) {
+      double pvt_a[26] = {0}, pvt_b[26] = {0};
+      CHECK(cpv_get_field(a, "gnss_ubx_pvt", pvt_a, 26) == CPV_OK &&
+            cpv_get_field(b, "gnss_ubx_pvt", pvt_b, 26) == CPV_OK, "%s: M9N PVT", m->name);
+      for (size_t k = 0; k < 26; k++)
+        CHECK(pvt_a[k] == pvt_b[k], "%s: M9N PVT[%zu] differs", m->name, k);
+      CHECK(pvt_a[0] == (i == 1 ? 1 : 2) && fabs(pvt_a[1] - (i == 1 ? 0 : 0.2)) < 1e-9 &&
+            pvt_a[3] == 3 && pvt_a[4] == 1 && pvt_a[14] == 1,
+            "%s: first coherent valid M9N acquisitions", m->name);
     }
     if (bmp280 && (i == 1 || i == 2 || i == 12)) {
       double other[20] = {0};

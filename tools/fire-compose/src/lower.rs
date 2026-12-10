@@ -537,7 +537,7 @@ pub(crate) fn sensor_components(
         for (name, member, size, input) in [
             ("gnss_ubx_command", "configCommand", 20, true),
             ("gnss_ubx_response", "configResponse", 20, false),
-            ("gnss_ubx_pvt", "navPvt", 14, false),
+            ("gnss_ubx_pvt", "navPvt", 26, false),
         ] {
             let mut port = instance("Real", name, vec![size], vec![]);
             port.prefix = if input { Prefix::Input } else { Prefix::Output };
@@ -766,7 +766,7 @@ mod tests {
         )
         .unwrap();
         let source = compose(&m9n, "vio").unwrap().emit().unwrap();
-        assert!(source.contains("output Real gnss_ubx_pvt[14]"));
+        assert!(source.contains("output Real gnss_ubx_pvt[26]"));
         assert!(source.contains("input Real gnss_ubx_command[20]"));
         assert!(source.contains("vendorConfig("));
         assert!(source.contains("configCommand=gnss_ubx_command"));
@@ -816,7 +816,7 @@ mod tests {
         assert!(source.contains("output Real baro_bmp280_response[20]"));
         assert!(source.contains("commandValue=baro_bmp280_command[3]"));
         assert!(source.contains("plant.sensors.barometer.vendorConfig.calibration[12],plant.sensors.barometer.vendorConfig.nextTransition}"));
-        assert!(source.contains("output Real gnss_ubx_pvt[14]"));
+        assert!(source.contains("output Real gnss_ubx_pvt[26]"));
         for vehicle in ["rover", "fixed_wing"] {
             let config = crate::config::parse(&format!(
                 "schema_version=3\nvehicle=\"{vehicle}\"\n[models.barometer]\nmodel=\"ideal\"\nvendor=\"bmp280\"\n",

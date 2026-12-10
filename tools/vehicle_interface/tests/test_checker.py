@@ -210,7 +210,7 @@ class CheckerTests(unittest.TestCase):
             del base[name]
         # Shared parameters alone do not imply a GNSS implementation.
         self.assertEqual(run(base, required=[]).errors, [])
-        for name, size, direction in (("gnss_ubx_pvt", 14, "output"),
+        for name, size, direction in (("gnss_ubx_pvt", 26, "output"),
                                       ("gnss_ubx_command", 20, "input"),
                                       ("gnss_ubx_response", 20, "output")):
             with self.subTest(field=name):
