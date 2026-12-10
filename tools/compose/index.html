@@ -45,14 +45,47 @@ header span { color: var(--muted); }
 .theme button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 13px; }
 .theme button + button { border-left: 1px solid var(--line); }
 .theme button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 18px;
-  padding: 18px 20px; max-width: 1400px; margin: 0 auto; }
+/* The page uses the whole window: the side column grows a little with it, and
+   the part cards flow into as many columns as fit (group headings span them). */
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 560px); gap: 18px;
+  padding: 18px 20px; }
 @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
 section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
   padding: 14px 16px; margin-bottom: 14px; }
+/* The parts: sections (h3) with sub-sections (h4), each a grid of tiles; the
+   tiles of a row share its height. */
+#parts > section + section { margin-top: 26px; }
+#parts > section { container-type: inline-size; }
+#parts h3 { font-size: 16px; margin: 0 0 12px; padding: 0 2px 7px; border-bottom: 2px solid var(--line);
+  display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+#parts h4 { font-size: 14px; margin: 16px 2px 8px; display: flex; gap: 10px; align-items: baseline;
+  flex-wrap: wrap; color: var(--ink); }
+#parts h4::before { content: ""; align-self: center; width: 4px; height: 14px; border-radius: 2px;
+  background: var(--accent); margin-right: -2px; }
+#parts section.optional > section:first-of-type h4 { margin-top: 4px; }
+.tiles { display: grid; gap: 14px; container-type: inline-size;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.tiles > * { min-width: 0; }
+.tiles > section.card { margin: 0; }
+/* The vehicle: its picker narrow, the airframe beside it wide. */
+.vehicle .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+@container (min-width: 1000px) { .vehicle .tiles { grid-template-columns: minmax(380px, 1fr) minmax(0, 2fr); } }
+/* Four sensors: one, two or four across, never three and one. */
+.sensors .tiles { grid-template-columns: 1fr; }
+@container (min-width: 800px) { .sensors .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 1600px) { .sensors .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Optional hardware: small tiles while off; a fitted one has a row of its own
+   (its parameters do not stretch the tiles beside it). */
+.kit .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); grid-auto-flow: row dense; }
+.kit .tiles > .card.fitted { grid-column: 1 / -1; }
+@container (min-width: 1100px) { .kit .card.fitted table.fields tbody { display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .kit .card.fitted table.fields tr { display: grid; grid-template-columns: 34% 1fr; }
+  .kit .card.fitted table.fields td.key { width: auto; } }
+.sitl ul.devices { display: block; columns: 25em; column-gap: 28px; }
+.sitl ul.devices li { break-inside: avoid; display: flex; margin-bottom: 6px; }
 h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .tag { font-size: 12px; font-weight: 500; color: var(--muted); }
-h3.group { margin: 18px 2px 4px; font-size: 15px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 section.card.off { opacity: .8; }
 section.card.off h2 { margin-bottom: 4px; }
 ul.devices { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
@@ -105,6 +138,8 @@ pre.log { max-height: 34vh; white-space: pre-wrap; word-break: break-all; }
 .actions select { width: auto; }
 .device { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin: 8px 0 4px; }
 .device label { color: var(--muted); font-size: 13px; }
+/* An assembly's slots (motor, propeller, ...): side by side when the card is wide. */
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); column-gap: 16px; }
 ul.checks { margin: 6px 0; padding-left: 18px; font-size: 13px; font-family: ui-monospace, monospace; white-space: pre-wrap; }
 ul.checks li.warn { color: var(--bad, #b42318); }
 ul.gaps { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
@@ -368,6 +403,15 @@ function pickLevel(part, id) {
   state.levels[part.id] = id;
   startLevel(part);
   render();
+  reveal(part);
+}
+
+// Fitting or removing a part can move its card (a fitted one has a row of its
+// own): keep it on screen. Not while the URL's picks are applied at start.
+let started = false;
+function reveal(part) {
+  if (started) document.querySelector(`#parts section.card[data-part="${part.id}"]`)
+    ?.scrollIntoView({ block: "nearest" });
 }
 
 function pickDevice(part, id) {
@@ -380,6 +424,7 @@ function pickDevice(part, id) {
   }
   startLevel(part);
   render();
+  reveal(part);
 }
 
 function pickSlot(part, key, id) {
@@ -406,7 +451,7 @@ function slotBlock(part) {
     el("select", { "aria-label": `${part.title} ${s.title}`, "data-focus": `${part.id}.${s.key}`, onchange: (e) => pickSlot(part, s.key, e.target.value) },
       el("option", { value: "" }, "Generic: set the parameters below"),
       s.options.map((o) => el("option", { value: o.id, selected: o.id === picked[s.key] }, o.name)))));
-  return [...rows, el("div", { id: `report-${part.id}` })];
+  return [el("div", { class: "slots" }, rows), el("div", { id: `report-${part.id}` })];
 }
 
 function showReports() {
@@ -536,9 +581,43 @@ function fieldTable(part) {
     filter, table);
 }
 
+// The parts in sections, from the vehicle down: the vehicle and its airframe,
+// what moves it, its sensors, then ArduPilot's optional hardware (peripherals,
+// payloads, SITL devices), each a row of tiles.
+const SENSORS = new Set(["imu", "magnetometer", "barometer", "gnss"]);
+const ACTUATION = { multirotor: "Propulsion", rover: "Drive and steering", fixed_wing: "Control surfaces" };
+const GROUP_TAGS = { Peripherals: "sensors the autopilot reads",
+                     Payloads: "loads and accessories on the airframe, on SERVO9 and up" };
+
+function partCard(part) {
+  const lv = level(part);
+  const slow = /0\.0\d|hours|not practical/.test(lv.description);
+  const levels = el("div", { class: "seg", role: "group", "aria-label": part.title },
+    part.levels.map((l) => el("button", { "aria-pressed": String(l.id === lv.id),
+      onclick: () => pickLevel(part, l.id) }, l.label)));
+  if (part.table && lv.id === "off")
+    return el("section", { class: "card off", "data-part": part.id },
+      el("h2", {}, part.title, el("span", { class: "tag" }, "not fitted")),
+      levels, el("p", { class: "about" }, lv.description), deviceBlock(part));
+  return el("section", { class: "card" + (part.table ? " fitted" : ""), "data-part": part.id },
+    el("h2", {}, part.title, el("span", { class: "tag" },
+      part.table ? "fitted" : part.levels.length > 1 ? `${part.levels.length} levels` : "")),
+    part.levels.length > 1 ? levels : null,
+    el("p", { class: "about" + (slow ? " slow" : "") }, lv.description),
+    deviceBlock(part),
+    fieldTable(part));
+}
+
+// A section: its heading (h3), or a sub-section of one (h4), and its tiles or sub-sections.
+function block(kind, title, tag, cls, children) {
+  return el("section", { class: `${kind} ${cls}` },
+    el(kind === "band" ? "h3" : "h4", {}, title, tag ? el("span", { class: "tag" }, tag) : null),
+    kind === "band" && cls === "optional" ? children : el("div", { class: "tiles" }, children));
+}
+
 function render() {
   const fr = frame();
-  const cards = [el("section", { class: "card", "data-part": "overview" },
+  const overview = el("section", { class: "card", "data-part": "overview" },
     el("h2", {}, "Vehicle"),
     el("div", { class: "airframes" }, Object.entries(catalog.airframes).map(([name, a]) =>
       el("button", { "aria-pressed": String(name === state.airframe),
@@ -546,39 +625,30 @@ function render() {
     el("div", { class: "full" }, el("label", { for: "model-name" }, "Modelica model name"),
       el("input", { type: "text", id: "model-name", value: state.model_name,
         placeholder: "from the SITL name, e.g. my_quad -> MyQuad",
-        oninput: (e) => { state.model_name = e.target.value; scheduleCheck(); } })))];
-  let group = "";
-  for (const part of fr.parts) {
-    const lv = level(part);
-    const slow = /0\.0\d|hours|not practical/.test(lv.description);
-    if ((part.group || "") !== group && part.group) {
-      group = part.group;
-      cards.push(el("h3", { class: "group" }, group, el("span", { class: "tag" },
-        group === "Peripherals" ? "sensors the autopilot reads: ArduPilot's optional hardware"
-                                : "loads and accessories on the airframe, on SERVO9 and up")));
-    }
-    if (part.table && lv.id === "off") {
-      cards.push(el("section", { class: "card off", "data-part": part.id },
-        el("h2", {}, part.title, el("span", { class: "tag" }, "not fitted")),
-        el("div", { class: "seg", role: "group", "aria-label": part.title },
-          part.levels.map((l) => el("button", { "aria-pressed": String(l.id === lv.id),
-            onclick: () => pickLevel(part, l.id) }, l.label))),
-        el("p", { class: "about" }, lv.description),
-        deviceBlock(part)));
-      continue;
-    }
-    cards.push(el("section", { class: "card", "data-part": part.id },
-      el("h2", {}, part.title, el("span", { class: "tag" },
-        part.levels.length > 1 ? `${part.levels.length} levels` : "")),
-      part.levels.length > 1 ? el("div", { class: "seg", role: "group", "aria-label": part.title },
-        part.levels.map((l) => el("button", { "aria-pressed": String(l.id === lv.id),
-          onclick: () => pickLevel(part, l.id) }, l.label))) : null,
-      el("p", { class: "about" + (slow ? " slow" : "") }, lv.description),
-      deviceBlock(part),
-      fieldTable(part)));
-  }
-  cards.push(sitlDevicesCard());
-  $("parts").replaceChildren(...cards);
+        oninput: (e) => { state.model_name = e.target.value; scheduleCheck(); } })));
+  const core = fr.parts.filter((p) => !p.group);
+  const airframe = core.filter((p) => p.id === "airframe");
+  const sensors = core.filter((p) => SENSORS.has(p.id));
+  const moving = core.filter((p) => p.id !== "airframe" && !SENSORS.has(p.id));
+  const groups = [...new Set(fr.parts.filter((p) => p.group).map((p) => p.group))];
+  const optional = fr.parts.filter((p) => p.group);
+  const fitted = optional.filter((p) => level(p).id !== "off").length;
+  const sitl = sitlDevicesCard();
+  const sections = [
+    block("band", "Vehicle", fr.vehicle, "vehicle", [overview, ...airframe.map(partCard)]),
+    moving.length ? block("band", ACTUATION[fr.vehicle] || "Actuation", "what moves it", "moving",
+                          moving.map(partCard)) : null,
+    block("band", "Sensors", "what the autopilot always reads", "sensors", sensors.map(partCard)),
+    block("band", "Optional hardware", `ArduPilot's, each off until picked: ${fitted} of ${optional.length} fitted`,
+      "optional", [
+        ...groups.map((g) => {
+          const parts = optional.filter((p) => p.group === g);
+          const on = parts.filter((p) => level(p).id !== "off").length;
+          return block("sub", g, `${GROUP_TAGS[g] || ""}${on ? ` · ${on} fitted` : ""}`, "kit", parts.map(partCard));
+        }),
+        block("sub", "SITL devices", sitl.dataset.tag, "sitl", [sitl])]),
+  ];
+  $("parts").replaceChildren(...sections.filter(Boolean));
   Garage.update(garageInfo());
   markCard();
   scheduleCheck(0);
@@ -599,8 +669,8 @@ function sitlDevicesCard() {
         el("small", {}, modelled ? "modelled by the vehicle (its payload card)" :
           d.notes + (d.build ? ` Needs ${d.build}.` : ""))));
   });
-  return el("section", { class: "card", "data-part": "sitl_devices" },
-    el("h2", {}, "SITL devices", el("span", { class: "tag" }, `${Object.keys(all.devices).length} on offer`)),
+  return el("section", { class: "card", "data-part": "sitl_devices",
+                         "data-tag": `${Object.keys(all.devices).length} on offer` },
     el("p", { class: "about" }, "The rest of ArduPilot's optional hardware: devices ArduPilot SITL simulates itself " +
       "(from the vehicle's truth) or that need no simulation. Each sets its parameters and serial ports in the run."),
     el("ul", { class: "devices" }, rows),
@@ -793,6 +863,7 @@ fetch("/api/catalog").then((r) => r.json()).then((c) => {
   }
   // ?focus=propulsion.propeller: start with the camera on a part.
   if (q.get("focus")) { Garage.focus(q.get("focus")); markCard(); }
+  started = true;
 })
   .catch((e) => { $("parts").textContent = "Could not load the catalog: " + e; });
 </script>
