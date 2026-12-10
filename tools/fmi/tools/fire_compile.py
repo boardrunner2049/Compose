@@ -1,12 +1,16 @@
 """One place that knows how to invoke Rumoca on the library.
 
-Settings come from the environment, falling back to tools/fmi/local.env
-(KEY=VALUE lines, untracked; see local.env.example):
-  MODELICA_LIBS   directory holding Modelica/, ModelicaServices/ and Complex.mo (required)
-  RUMOCA          the Rumoca binary (default: tools/fmi/bin/rumoca if present, else `rumoca`)
+Both the compiler and the Modelica Standard Library are pinned by this
+repository and set up by ./setup.sh (SETUP.md). The environment, or
+tools/fmi/local.env (KEY=VALUE lines, untracked; see local.env.example), can
+replace them:
+  MODELICA_LIBS   directory holding Modelica/, ModelicaServices/ and Complex.mo
+                  (default: third_party/msl, MSL 4.0.0)
+  RUMOCA          the Rumoca binary (default: third_party/rumoca/target/release/rumoca)
   FIRE_FMI_CACHE  Rumoca cache directory (default: tools/fmi/.cache)
+No fallback to a Rumoca on PATH: an unpinned compiler builds different FMUs.
 """
-import os, re, shutil
+import os, re
 from pathlib import Path
 
 FMI_ROOT = Path(__file__).resolve().parent.parent
@@ -27,21 +31,29 @@ def setting(name: str, default: str | None = None) -> str | None:
     return os.environ.get(name) or _local_settings().get(name) or default
 
 
-def _default_rumoca() -> str:
-    local = FMI_ROOT / "bin" / "rumoca"
-    return str(local) if local.exists() else (shutil.which("rumoca") or "rumoca")
-
-
-RUMOCA = Path(setting("RUMOCA", _default_rumoca()))
+PINNED_RUMOCA = LIBRARY_ROOT / "third_party" / "rumoca" / "target" / "release" / "rumoca"
+PINNED_MSL = LIBRARY_ROOT / "third_party" / "msl"
+RUMOCA = Path(setting("RUMOCA", str(PINNED_RUMOCA)))
 CACHE = Path(setting("FIRE_FMI_CACHE", str(FMI_ROOT / ".cache")))
 
 
+def rumoca() -> Path:
+    """The Rumoca binary, which must exist: ./setup.sh builds the pinned one."""
+    if not RUMOCA.is_file():
+        how = ("run ./setup.sh to build the pinned one" if RUMOCA == PINNED_RUMOCA
+               else "RUMOCA (environment or tools/fmi/local.env) names a missing file")
+        raise SystemExit(f"no Rumoca at {RUMOCA}: {how} (SETUP.md)")
+    return RUMOCA
+
+
 def modelica_libs() -> Path:
-    libs = setting("MODELICA_LIBS")
-    if not libs:
-        raise SystemExit("MODELICA_LIBS is not set: point it (environment or tools/fmi/local.env) "
-                         "at a directory holding Modelica/, ModelicaServices/ and Complex.mo")
-    return Path(libs)
+    libs = Path(setting("MODELICA_LIBS", str(PINNED_MSL)))
+    if not (libs / "Modelica").is_dir() or not (libs / "Complex.mo").is_file():
+        how = ("run ./setup.sh to check out the pinned MSL 4.0.0" if libs == PINNED_MSL
+               else "MODELICA_LIBS (environment or tools/fmi/local.env) must hold Modelica/, "
+                    "ModelicaServices/ and Complex.mo")
+        raise SystemExit(f"no Modelica Standard Library at {libs}: {how} (SETUP.md)")
+    return libs
 
 
 _COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
@@ -87,14 +99,14 @@ def model_file(model: str) -> Path:
     raise KeyError(f"unknown library model {model}")
 
 
-def compile_command(source: Path, model: str, *extra: str, binary: Path = RUMOCA,
+def compile_command(source: Path, model: str, *extra: str, binary: Path | None = None,
                     library_root: Path = LIBRARY_ROOT) -> list[str]:
     """Compile `model` declared in `source` with this library and the MSL on the source path.
     `library_root` replaces this checkout as the ModelicaCPSLibrary source root (for example
     the staged library copy that fire-compose writes beside an emitted vehicle model)."""
     libs = modelica_libs()
     roots = [libs / "Modelica", libs / "ModelicaServices", libs / "Complex.mo", library_root]
-    command = [str(binary), "compile", str(source), "--model", model]
+    command = [str(binary or rumoca()), "compile", str(source), "--model", model]
     for root in roots:
         command += ["--source-root", str(root)]
     return command + ["--cache-dir", str(CACHE), *extra]

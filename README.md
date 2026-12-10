@@ -4,6 +4,54 @@
 
 [Korean version](README_ko.md)
 
+## Setup
+
+```sh
+git clone https://github.com/boardrunner2049/ModelicaCPSLibrary.git
+cd ModelicaCPSLibrary
+./setup.sh            # sets up every dependency, inside the checkout (idempotent)
+./setup.sh --check    # reports what is missing or stale; changes nothing
+```
+
+Every dependency is pinned in this repository and set up inside the checkout:
+- the Modelica Standard Library 4.0.0, Rumoca, ArduPilot, the `world` FMI
+  runtime and `inception`, as submodules under `third_party/`;
+- the Python packages, in `requirements.txt` (installed into `build/venv`).
+
+Only a few system packages are needed first (on Ubuntu 24.04):
+
+```sh
+sudo apt install git python3 python3-venv build-essential cmake python3-wxgtk4.0
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh    # rustup
+```
+
+wxPython (the MAVProxy map) and OpenModelica (the `omc` cross-checks) are
+optional. The first run takes a few minutes (Rumoca is built from source);
+after that a run takes about a second. [SETUP.md](SETUP.md) lists what is
+pinned, how to change a pin or add a dependency, and troubleshooting.
+
+## Compose: pick parts and fly
+
+![Compose: a quad with a T-MOTOR MN3508, an APC 12x4.5 propeller and a 4S pack at P2, the composer's checks against the motor maker's bench table, and the run file](docs/images/compose.png)
+
+```sh
+python3 tools/compose/server.py      # then open http://127.0.0.1:8765
+ssh -L 8765:127.0.0.1:8765 HOST      # from another machine, then open the same URL
+```
+
+[Compose](tools/compose/README.md) is a web page for building a vehicle: a
+quad, rover or plane. In the page you can:
+
+- choose each part's fidelity level (propulsion P0–P4, IMU I0–I3, ...);
+- install real parts from their datasheets (motors, propellers, batteries,
+  sensors);
+- drag parts around the drawing to set their positions;
+- see where every value comes from.
+
+Each change is checked by the composer, and the run file updates as you go.
+**Build & fly** builds the vehicle and flies it in ArduPilot SITL, with the
+MAVProxy prompt in a terminal docked at the bottom of the page.
+
 Load `package.mo` and use the `ModelicaCPSLibrary` namespace, for example
 `ModelicaCPSLibrary.Examples.QuadHover`. In FastDyn, this library lives at
 `third_party/courbet_deps/ModelicaCPSLibrary`. Re-run `fire-compose emit` to migrate
@@ -248,7 +296,8 @@ cargo run --locked --offline --manifest-path tools/fire-compose/Cargo.toml -- \
   check configs/quad.toml --profile vio
 ```
 
-OpenModelica and Modelica 4.0.0 are required. The FMU probe checks FMI 2.0 Co-Simulation on Linux.
+OpenModelica is required for these (a system install, [SETUP.md](SETUP.md); it loads its own
+MSL 4.0.0 through its package manager). The FMU probe checks FMI 2.0 Co-Simulation on Linux.
 `Examples.QuadHover`, `HexaHover`, `OctoHover`, and `CoaxialHover` are open-loop examples
 whose initial rotor speeds balance gravity. They do not include a flight controller.
 

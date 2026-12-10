@@ -8,8 +8,8 @@ CONFIG.toml (any vehicle kind: multirotor, rover, fixed_wing): runs
 --table, the physics configuration is that table of a host configuration, e.g.
 --table 'FMU.models.quad.physics' in a FastDyn configuration. MODEL (a concrete
 library export such as Exports.FMU.Rover): exports it directly. Both go through
-tools/fmi/tools/make_fmu.py with the pinned Rumoca (tools/fmi: bin/rumoca or
-RUMOCA). Compiles a concrete model, never a partial.
+tools/fmi/tools/make_fmu.py with the pinned Rumoca and MSL (third_party/, set
+up by ./setup.sh; RUMOCA and MODELICA_LIBS replace them). Compiles a concrete model, never a partial.
 
 --if-changed (CONFIG.toml only) skips the compilation when OUT.fmu was built
 from the same composed model, library sources and compiler: OUT.fmu.inputs.json
@@ -40,7 +40,7 @@ def compiler_identity() -> str:
     """The pinned Rumoca binary by content, and the Modelica Standard Library path."""
     sys.path.insert(0, str(MAKE_FMU.parent))
     import fire_compile  # noqa: E402  (tools/fmi/tools)
-    rumoca = hashlib.sha256(Path(fire_compile.RUMOCA).read_bytes()).hexdigest()
+    rumoca = hashlib.sha256(fire_compile.rumoca().read_bytes()).hexdigest()
     return f"{rumoca} {fire_compile.modelica_libs()}"
 
 

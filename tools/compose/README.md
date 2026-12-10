@@ -64,8 +64,9 @@ terminal has its own colours: Midnight, Matrix, Amber, Solarized, Dracula,
 Paper, or **Custom** (pick background, output, command, note and hint
 colours); text size, height (drag its top edge) and folding are remembered in
 the browser; `?terminal=amber` picks a scheme for one page. The map opens on the display of the machine running
-the server. Building needs what `run.sh` needs on PATH (see
-`runtime/hosts/ardupilot/README.md`). Runs at the same time use separate SITL
+the server. Building needs only `./setup.sh`'s system prerequisites
+([SETUP.md](../../SETUP.md)): `run.sh` sets up the pinned toolchain itself on
+the first build. Runs at the same time use separate SITL
 instances. `?airframe=rover` opens on an airframe.
 
 **Auto / Light / Dark** in the header sets the theme (auto follows the

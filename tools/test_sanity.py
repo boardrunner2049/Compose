@@ -30,12 +30,9 @@ INSTANCE = 5
 
 
 def env() -> dict:
-    """PATH without ~/bin (its clang breaks the builds), with ArduPilot's build Python."""
-    e = dict(os.environ)
-    home_bin = str(Path.home() / "bin")
-    paths = [p for p in e.get("PATH", "").split(":") if p != home_bin]
-    e["PATH"] = ":".join(["/data/ardupilot-cpvehicle/venv/bin", *paths])
-    return e
+    """The environment for build.sh and run.sh: they set up and use the pinned
+    toolchain themselves (./setup.sh, build/venv first on PATH, CC=gcc CXX=g++)."""
+    return dict(os.environ)
 
 
 def quad(name: str, geometry: str = "", mass: str | None = None, extra: str = "") -> str:

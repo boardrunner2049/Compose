@@ -16,7 +16,7 @@ differential tester: the kinds of side a spec here can name.
     rate_hz = 1200          #   a SITL trace is replayed on its own frames
     output_hz = 100         #   default: every frame of a SITL trace, else 100
 
-Replay from the shell: build/venv-gcs/bin/python tools/difftest/cpmodels.py replay MODEL INPUT.csv -o OUT.csv
+Replay from the shell: build/venv/bin/python tools/difftest/cpmodels.py replay MODEL INPUT.csv -o OUT.csv
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST = ROOT / "runtime" / "hosts" / "ardupilot"
 AP = ROOT / "third_party" / "ardupilot"
 REPLAY = ROOT / "build" / "runtime-release" / "cpv_replay"
-PYTHON = ROOT / "build" / "venv-gcs" / "bin" / "python"
+PYTHON = ROOT / "build" / "venv" / "bin" / "python"
 MISSION = {
     "copter": [str(HOST / "examples" / "fly_mission.py")],
     "rover": [str(HOST / "examples" / "fly_auto.py"), "rover"],

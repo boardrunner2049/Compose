@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,15 +27,12 @@ SOURCE_DIRS = ("Systems", "Interfaces", "Utilities", "Worlds")
 
 
 def _rumoca() -> Path:
-    pinned = LIBRARY_ROOT / "tools/fmi/bin/rumoca"
-    if os.environ.get("RUMOCA"):
-        return Path(os.environ["RUMOCA"])
-    if pinned.exists():
-        return pinned
-    found = shutil.which("rumoca")
-    if not found:
-        raise RuntimeError("no Rumoca: put it at tools/fmi/bin/rumoca, on PATH, or in RUMOCA")
-    return Path(found)
+    """The pinned Rumoca (third_party/rumoca, built by ./setup.sh), or RUMOCA."""
+    pinned = LIBRARY_ROOT / "third_party/rumoca/target/release/rumoca"
+    path = Path(os.environ["RUMOCA"]) if os.environ.get("RUMOCA") else pinned
+    if not path.is_file():
+        raise RuntimeError(f"no Rumoca at {path}: run ./setup.sh to build the pinned one (SETUP.md)")
+    return path
 
 
 def rel(path) -> str:

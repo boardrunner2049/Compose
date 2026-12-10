@@ -7,12 +7,12 @@ trace.
 
 ## Setup
 
-- Rumoca with the FMI 3 C profile (github.com/Arslan8/rumoca, branch
-  `rumoca-bitcode-v1`): put the binary at `tools/fmi/bin/rumoca` or on PATH.
-- A built `world` checkout with its Python venv (`world/venv`).
-- The Modelica Standard Library 4.x (`Modelica/`, `ModelicaServices/`,
-  `Complex.mo` in one directory).
-- `cp local.env.example local.env` and set `MODELICA_LIBS` and `WORLD_ROOT`.
+`./setup.sh` at the library root ([SETUP.md](../../SETUP.md)) sets up everything
+the harnesses use, pinned in this repository: Rumoca with the FMI 3 C profile
+(`third_party/rumoca`, branch `rumoca-bitcode-v1`), the `world` runtime
+(`third_party/world`, built under its `build/`), the Modelica Standard Library
+4.0.0 (`third_party/msl`) and the Python of `build/venv`. `local.env` is only
+for replacing one of them (`local.env.example`).
 
 ```
 harnesses/<Model>/
@@ -34,7 +34,7 @@ python3 tools/run_all.py [filter...]   # every harness; results/summary.md
 python3 sweep.py sweep/                 # export every library model; sweep/status.jsonl
 ```
 
-New harness: `$WORLD_ROOT/venv/bin/python tools/new_harness.py <Model>`
+New harness: `../../build/venv/bin/python tools/new_harness.py <Model>`
 (add `--wrapper Wrapper.mo --wrapper-model <Name>` or `--expect-refusal TEXT`).
 It writes `world.toml` from the FMU and a starting `harness.c`/`checks.toml`.
 
@@ -56,8 +56,9 @@ It writes `world.toml` from the FMU and a starting `harness.c`/`checks.toml`.
 | `lib/fmi3-headers` | the FMI 3 C headers (BSD-2, Modelica Association) |
 | `vehicle/` | the generic vehicle harness (below) |
 
-`bin/rumoca`, when present, is the compiler the harnesses use; replacing it
-re-exports every FMU (each harness's FMU depends on it).
+The pinned Rumoca (`RUMOCA`, default `third_party/rumoca/target/release/rumoca`)
+is the compiler the harnesses use; rebuilding it at another commit re-exports
+every FMU (each harness's FMU depends on it).
 
 `harness.mk` also takes `LIBRARY_SOURCES` (compile against another
 ModelicaCPSLibrary source root, e.g. a fire-compose staged copy),

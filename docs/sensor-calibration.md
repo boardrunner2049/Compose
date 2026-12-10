@@ -168,11 +168,11 @@ Code lives in `tools/calibration/cp_calibration`:
 | `chambers.py` | DPS310 noise on the Causal Chambers wind tunnel data |
 
 ```sh
-python3 -m venv build/venv-calib && build/venv-calib/bin/pip install fmpy scipy numpy
+./setup.sh          # fmpy, scipy, numpy, rosbags (requirements.txt) in build/venv; the pinned Rumoca
 cd tools/calibration
-PATH=<without ~/bin> ../../build/venv-calib/bin/python -m cp_calibration toolchain
-../../build/venv-calib/bin/python -m cp_calibration datasheet infineon_dps310 [--drift none] [--calibration F]
-../../build/venv-calib/bin/python -m cp_calibration run experiments/dps310_synthetic.toml
+../../build/venv/bin/python -m cp_calibration toolchain
+../../build/venv/bin/python -m cp_calibration datasheet infineon_dps310 [--drift none] [--calibration F]
+../../build/venv/bin/python -m cp_calibration run experiments/dps310_synthetic.toml
 #   -> build/calibration/dps310_synthetic/{report.md,report.json,dps310_synthetic.profile.toml,data/}
 ```
 

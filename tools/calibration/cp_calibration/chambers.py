@@ -18,7 +18,7 @@ reported but confounded with the units' positions in the tunnel.
 The comparison was written after the data was first looked at, so it states
 ratios with confidence intervals and no pass/fail thresholds.
 
-    build/venv-calib/bin/python -m cp_calibration chambers
+    build/venv/bin/python -m cp_calibration chambers
 """
 from __future__ import annotations
 

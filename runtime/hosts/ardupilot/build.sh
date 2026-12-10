@@ -10,6 +10,9 @@
 # stays linked in. WAF_TARGETS selects the autopilots (default: copter rover plane).
 #
 # Steps, all idempotent:
+#   0. ./setup.sh msl rumoca compose ardupilot venv: the pinned MSL, Rumoca,
+#      fire-compose crates, ArduPilot and Python packages (build/venv, first on
+#      PATH here), set up if missing;
 #   1. third_party/ardupilot at its pinned upstream commit (git submodule);
 #   2. the three ArduPilot hooks (hooks.patch: model table entry, --cpvehicle
 #      waf option, link flags) applied to that working tree, and this
@@ -20,10 +23,10 @@
 #   4. the vehicle runtime built with those models (build/runtime-release);
 #   5. ArduPilot configured with --cpvehicle and built.
 #
-# Needs: the ArduPilot build Python packages (empy==3.3.4, future, pexpect,
-# dronecan, pymavlink) on PATH, cargo, cmake, a C/C++ toolchain, the pinned
-# Rumoca (tools/fmi). The submodule's working tree is modified by step 2; the
-# pinned commit is not (.gitmodules: ignore = dirty).
+# Needs only the system prerequisites of SETUP.md (git, Python 3.11+, gcc/g++,
+# make, cmake, rustup); everything else is pinned here and set up by step 0.
+# Compiles with CC=gcc CXX=g++ unless they are set. The submodule's working
+# tree is modified by step 2; the pinned commit is not (.gitmodules: ignore = dirty).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -31,6 +34,12 @@ ap=$root/third_party/ardupilot
 if (($#)); then vehicles=("$@"); else vehicles=(quad hex rover plane rover_i2); fi
 read -r -a targets <<< "${WAF_TARGETS:-copter rover plane}"
 cd "$root"
+
+"$root/setup.sh" msl rumoca compose ardupilot venv | sed -n '/MISSING\|WARNING/p'
+# ArduPilot's waf and its Python packages, the composer's tools: the repo's venv.
+export PATH="$root/build/venv/bin:$PATH"
+# The system's compilers by name, never another clang found earlier on PATH.
+export CC=${CC:-gcc} CXX=${CXX:-g++}
 
 echo "== ArduPilot $(git submodule status third_party/ardupilot | awk '{print $1}' | tr -d '+-')"
 git submodule update --init third_party/ardupilot

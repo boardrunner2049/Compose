@@ -2,7 +2,7 @@
 
 The statistics, dataset and composer-profile tests always run (NumPy and SciPy).
 FIRE_TEST_FMU=1 adds the toolchain tests through the Rumoca-exported FMU (FMPy;
-build/venv-calib has it), FIRE_TEST_FMU=1 FIRE_TEST_OMC=1 the Rumoca/OpenModelica
+build/venv has it, ./setup.sh), FIRE_TEST_FMU=1 FIRE_TEST_OMC=1 the Rumoca/OpenModelica
 cross-check, FIRE_TEST_CALIBRATION=1 the pilots, FIRE_TEST_MILUV=1 the MILUV reuse and
 FIRE_TEST_CHAMBERS=1 the Causal Chambers DPS310 noise comparison.
 """

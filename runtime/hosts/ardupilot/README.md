@@ -155,27 +155,25 @@ driven open loop, see `tools/difftest`.
 ## Build only
 
 ```sh
-git submodule update --init third_party/ardupilot   # or clone with --recurse-submodules
 runtime/hosts/ardupilot/build.sh                   # quad hex rover plane rover_i2
 runtime/hosts/ardupilot/build.sh rover path/to/my_vehicle.toml
 ```
 
-For each vehicle it builds the FMU, checks it and writes its linkable shim
+It first runs `./setup.sh` for what it needs (the pinned MSL, Rumoca,
+fire-compose crates, the ArduPilot submodule and `build/venv`; see
+[SETUP.md](../../../SETUP.md)), puts `build/venv/bin` first on PATH and
+compiles with `CC=gcc CXX=g++` unless they are set. For each vehicle it builds the FMU, checks it and writes its linkable shim
 (`build/vehicle-interface/NAME`), builds the runtime with every vehicle
 prepared there (`build/runtime-release`), then ArduPilot (`WAF_TARGETS`,
 default `copter rover plane`) into `third_party/ardupilot/build/sitl/bin`. It
 initializes only the ArduPilot submodules SITL needs (waf, mavlink, gtest,
-DroneCAN). ArduPilot's build needs `empy==3.3.4`, `future`, `pexpect`,
-`dronecan` and `pymavlink` on PATH, for example in a venv. Every binary
+DroneCAN). ArduPilot's build Python packages (`empy==3.3.4`, `future`,
+`pexpect`, `dronecan`, `pymavlink`) are pinned in `requirements.txt`. Every binary
 contains every built model; the name picks one, and an unknown name stops
 SITL with the list.
 
-MAVProxy for the map, once:
-
-```sh
-python3 -m venv --system-site-packages build/venv-gcs   # wxPython from the system
-build/venv-gcs/bin/pip install MAVProxy
-```
+MAVProxy (pinned in `requirements.txt`) is `build/venv/bin/mavproxy.py`; its
+map needs the system's wxPython (SETUP.md, Prerequisites).
 
 ## Run SITL by hand
 
@@ -184,7 +182,7 @@ AP=third_party/ardupilot EX=runtime/hosts/ardupilot/examples
 $AP/build/sitl/bin/arducopter --model cpvehicle:quad \
     --defaults $AP/Tools/autotest/default_params/copter.parm,$EX/cpvehicle_quad.parm \
     --home 40.414929,-86.932387,149,0 --speedup 4 -I1 -w
-build/venv-gcs/bin/python $EX/fly_mission.py --connect tcp:127.0.0.1:5770
+build/venv/bin/python $EX/fly_mission.py --connect tcp:127.0.0.1:5770
 ```
 
 Rover: `ardurover`, `rover.parm` + `cpvehicle_rover.parm`, `fly_auto.py rover`.

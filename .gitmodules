@@ -3,3 +3,18 @@
 	url = https://github.com/ArduPilot/ardupilot.git
 	ignore = dirty
 	shallow = true
+[submodule "third_party/msl"]
+	path = third_party/msl
+	url = https://github.com/modelica/ModelicaStandardLibrary.git
+	shallow = true
+[submodule "third_party/rumoca"]
+	path = third_party/rumoca
+	url = https://github.com/Arslan8/rumoca.git
+	branch = rumoca-bitcode-v1
+	shallow = true
+[submodule "third_party/world"]
+	path = third_party/world
+	url = https://github.com/PSecLab/world.git
+[submodule "third_party/inception"]
+	path = third_party/inception
+	url = https://github.com/Arslan8/inception.git

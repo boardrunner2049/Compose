@@ -16,8 +16,10 @@ CHECKS ?= checks.template.toml
 
 FIRE_FMI := $(abspath ..)
 -include $(FIRE_FMI)/local.env
-WORLD_ROOT ?= $(HOME)/Documents/world
-PYTHON ?= $(WORLD_ROOT)/venv/bin/python
+# Defaults: the pinned world runtime and the repository's venv, set up by
+# ./setup.sh at the library root (SETUP.md).
+WORLD_ROOT ?= $(abspath $(FIRE_FMI)/../../third_party/world)
+PYTHON ?= $(abspath $(FIRE_FMI)/../../build/venv/bin/python)
 
 NAME := $(basename $(notdir $(VEHICLE)))
 DIR := out/$(NAME)

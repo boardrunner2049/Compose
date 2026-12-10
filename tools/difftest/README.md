@@ -2,12 +2,12 @@
 
 CP Models against other simulators, with
 [inception](https://github.com/Arslan8/inception), the differential tester
-(any two simulators; installed separately). Here: a plugin that adds CP
+(any two simulators; pinned as the submodule `third_party/inception` and
+installed into `build/venv` by `./setup.sh`, see [SETUP.md](../../SETUP.md)). Here: a plugin that adds CP
 Models to it, and the specs.
 
 ```sh
-P=build/venv-gcs/bin/python
-$P -m pip install -e PATH/TO/inception      # or git+https://github.com/Arslan8/inception
+P=build/venv/bin/python
 $P -m inception run tools/difftest/specs/quad_ardupilot_vs_cpmodels.toml
 $P tools/difftest/cpmodels.py replay quad A.csv -o B.csv
 ```
@@ -21,7 +21,7 @@ Results go to `build/difftest/SPEC/`: `a.csv`, `b.csv`, `report.html`,
 
 | Kind | What |
 |---|---|
-| `ardupilot` | inception's `ardupilot_sitl` with `third_party/ardupilot`, this repo's mission checks (`runtime/hosts/ardupilot/examples`) and `build/venv-gcs` |
+| `ardupilot` | inception's `ardupilot_sitl` with `third_party/ardupilot`, this repo's mission checks (`runtime/hosts/ardupilot/examples`) and `build/venv` |
 | `cpvehicle` | a CP Models vehicle (`config = "configs/quad.toml"`) in SITL: `cpvehicle:NAME` physics, the vehicle's parameters and home (`runspec.py`), built first (`build.sh`, unless `--no-build`) |
 | `cpv_replay` | a CP Models vehicle driven open loop by the other side's servo outputs (`cpv_replay`, `runtime/examples/trace_replay.c`); a SITL trace is replayed on its own frames, the same steps as the run that recorded it |
 

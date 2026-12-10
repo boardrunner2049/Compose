@@ -36,7 +36,8 @@ conforming models; the checker decides.
 ## 1. Status
 
 Pinned for this version: Rumoca `7b5f9ffc` (github.com/Arslan8/rumoca,
-`rumoca-bitcode-v1`), the binary `tools/fmi/bin/rumoca`. It needs `e29e5c6e`
+`rumoca-bitcode-v1`): the submodule `third_party/rumoca`, built by `./setup.sh`
+to `third_party/rumoca/target/release/rumoca` ([SETUP.md](../SETUP.md)). It needs `e29e5c6e`
 (a sampled sensor inside a vehicle, GNSS G1 among them) and `7b5f9ffc`
 (two same-named functions in one model, e.g. `IMU.normalDraw` with
 `Sensing.normalDraw`).

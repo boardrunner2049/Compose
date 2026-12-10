@@ -1,5 +1,9 @@
 # ModelicaCPSLibrary
 
+**설치:** clone 후 `./setup.sh`를 한 번 실행하세요. 모든 의존성(Modelica Standard
+Library, Rumoca, ArduPilot, world runtime, Python 패키지)은 이 저장소에 고정되어 있고
+checkout 안에 설치됩니다. 필요한 시스템 패키지와 고정 버전은 [SETUP.md](SETUP.md)를 참고하세요.
+
 `package.mo`를 로드하고 `ModelicaCPSLibrary.Examples.QuadHover`와 같이
 `ModelicaCPSLibrary` namespace를 사용합니다. FastDyn 내 라이브러리 경로는
 `third_party/courbet_deps/ModelicaCPSLibrary`입니다. 기존 생성 모델과 staged source는

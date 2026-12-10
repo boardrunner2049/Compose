@@ -1,0 +1,31 @@
+# Every Python package this repository uses, installed by ./setup.sh into
+# build/venv (see SETUP.md). Pinned: editing this file makes the next
+# ./setup.sh reinstall. Run from the repository root (the -e path is relative).
+#
+# build/venv also sees the system's packages, for wxPython only (the MAVProxy
+# map; it does not install from pip on Linux without compiling). Everything
+# else the code imports is pinned here, so the venv's own copies shadow the
+# system's: numpy and scipy are installed together and always match.
+
+# Numerics: the calibration pipelines (tools/calibration), inception.
+numpy==2.5.5
+scipy==1.18.1
+
+# The calibration pipelines: FMU simulation (the version the reports in
+# docs/sensor-calibration.md were made with) and ROS bag datasets (MILUV).
+fmpy==0.3.32
+rosbags==0.11.11
+
+# ArduPilot's waf build (runtime/hosts/ardupilot/build.sh).
+empy==3.3.4
+future==1.0.0
+pexpect==4.9.0
+dronecan==1.0.27
+pymavlink==2.4.50
+
+# The ground station: map, console, MAV> prompt (runtime/hosts/ardupilot/run.sh,
+# tools/compose) and the mission checks (runtime/hosts/ardupilot/examples).
+MAVProxy==1.8.75
+
+# The differential tester (tools/difftest), from its pinned submodule.
+-e ./third_party/inception

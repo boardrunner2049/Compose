@@ -15,14 +15,18 @@
 #
 # Targets: all (build), run (simulate + checks), view (trace observer), clean.
 #
-# Machine settings (MODELICA_LIBS, WORLD_ROOT, RUMOCA, ...) come from the
-# environment or tools/fmi/local.env; see local.env.example.
+# Machine settings (MODELICA_LIBS, WORLD_ROOT, RUMOCA, PYTHON, ...) default to
+# the pinned copies under third_party/ and build/venv (./setup.sh); the
+# environment or tools/fmi/local.env can replace them (local.env.example).
 
 FIRE_FMI := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 -include $(FIRE_FMI)/local.env
 export MODELICA_LIBS RUMOCA FIRE_FMI_CACHE FMI3_HEADERS
-WORLD_ROOT ?= $(HOME)/Documents/world
-PYTHON ?= $(WORLD_ROOT)/venv/bin/python
+# Defaults: the pinned world runtime and the repository's venv, set up by
+# ./setup.sh at the library root (SETUP.md).
+WORLD_ROOT ?= $(abspath $(FIRE_FMI)/../../third_party/world)
+PYTHON ?= $(abspath $(FIRE_FMI)/../../build/venv/bin/python)
+RUMOCA ?= $(abspath $(FIRE_FMI)/../../third_party/rumoca/target/release/rumoca)
 CC ?= cc
 
 OUT := out
@@ -45,7 +49,7 @@ clean:
 else
 all: $(HARNESS)
 
-$(FMU): $(WRAPPER) $(FMU_DEPS) $(wildcard $(FIRE_FMI)/bin/rumoca)
+$(FMU): $(WRAPPER) $(FMU_DEPS) $(wildcard $(RUMOCA))
 	@mkdir -p $(OUT)
 	$(PYTHON) $(FIRE_FMI)/tools/make_fmu.py $(MODEL) $@ $(if $(WRAPPER),--wrapper $(WRAPPER) --wrapper-model $(WRAPPER_MODEL)) \
 	  $(if $(LIBRARY_SOURCES),--library-root $(LIBRARY_SOURCES))

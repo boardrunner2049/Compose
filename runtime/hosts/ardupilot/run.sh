@@ -13,7 +13,7 @@
 #   --headless  no map: fly the mission check and exit with its result
 #   --no-build  use the binaries as built
 #   --instance N  SITL instance N (ports +10N), to run several vehicles at once
-# MAVProxy: build/venv-gcs/bin/mavproxy.py, mavproxy.py on PATH, or MAVPROXY.
+# Python and MAVProxy: build/venv (./setup.sh, SETUP.md); MAVPROXY replaces MAVProxy.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -52,8 +52,8 @@ else
   echo "$NAME runs at ${rate}x real time"
 fi
 
-python=$root/build/venv-gcs/bin/python
-[[ -x $python ]] || python=python3
+python=$root/build/venv/bin/python
+[[ -x $python ]] || { echo "no $python: run $root/setup.sh (SETUP.md)" >&2; exit 2; }
 case $KIND in
   multirotor) check=("$here/examples/fly_mission.py") ;;
   rover) check=("$here/examples/fly_auto.py" rover) ;;
@@ -98,9 +98,8 @@ if [[ -n $headless ]]; then
   wait $!
   exit
 fi
-mavproxy=${MAVPROXY:-$root/build/venv-gcs/bin/mavproxy.py}
-[[ -x $mavproxy ]] || mavproxy=$(command -v mavproxy.py) || {
-  echo "MAVProxy not found; see $here/README.md" >&2; exit 2; }
+mavproxy=${MAVPROXY:-$root/build/venv/bin/mavproxy.py}
+[[ -x $mavproxy ]] || { echo "no MAVProxy at $mavproxy: run $root/setup.sh (SETUP.md)" >&2; exit 2; }
 if [[ -n $mission ]]; then
   "$python" -u -W ignore "${check[@]}" --connect udpin:127.0.0.1:$check_port > mission.log 2>&1 &
   pids+=($!)

@@ -7,7 +7,7 @@ not rest on one compiler's code generation alone. It covers the power-module
 levels A1-A3, the pulse RPM sensor E1 (count, edge times including the seeded
 jitter draws, rpm) and the barometer timing contract.
 
-    build/venv-calib/bin/python -m cp_calibration crosscheck [--out DIR]
+    build/venv/bin/python -m cp_calibration crosscheck [--out DIR]
 
 OpenModelica (omc on PATH) loads a copy of the library's Modelica sources in
 a directory named ModelicaCPSLibrary.
