@@ -1,5 +1,63 @@
+diff --git a/libraries/AP_GPS/AP_GPS_UBLOX.cpp b/libraries/AP_GPS/AP_GPS_UBLOX.cpp
+index ac89ca2e..0a8d91a8 100644
+--- a/libraries/AP_GPS/AP_GPS_UBLOX.cpp
++++ b/libraries/AP_GPS/AP_GPS_UBLOX.cpp
+@@ -28,6 +28,9 @@
+ #include <GCS_MAVLink/GCS.h>
+ #include "RTCM3_Parser.h"
+ #include <stdio.h>
++#if CONFIG_HAL_BOARD == HAL_BOARD_SITL
++#include <SITL/SITL.h>
++#endif
+ 
+ #if CONFIG_HAL_BOARD_SUBTYPE == HAL_BOARD_SUBTYPE_LINUX_NAVIO || \
+     CONFIG_HAL_BOARD_SUBTYPE == HAL_BOARD_SUBTYPE_LINUX_BH
+@@ -625,6 +628,20 @@ AP_GPS_UBLOX::_verify_rate(uint8_t msg_class, uint8_t msg_id, uint8_t rate) {
+     _cfg_needs_save = true;
+ }
+ 
++bool AP_GPS_UBLOX::is_configured(void) const
++{
++#if CONFIG_HAL_BOARD == HAL_BOARD_SITL
++    const auto *sim = AP::sitl();
++    if (sim == nullptr || !sim->state.model_sensors.gps.ubx.present || state.instance != 0) {
++        return true;
++    }
++#endif
++    if (!gps._auto_config) {
++        return true;
++    }
++    return !_unconfigured_messages;
++}
++
+ // Requests the ublox driver to identify what port we are using to communicate
+ void
+ AP_GPS_UBLOX::_request_port(void)
+diff --git a/libraries/AP_GPS/AP_GPS_UBLOX.h b/libraries/AP_GPS/AP_GPS_UBLOX.h
+index 47d1ccbd..062e5f76 100644
+--- a/libraries/AP_GPS/AP_GPS_UBLOX.h
++++ b/libraries/AP_GPS/AP_GPS_UBLOX.h
+@@ -137,17 +137,7 @@ public:
+ 
+     static bool _detect(struct UBLOX_detect_state &state, uint8_t data);
+ 
+-    bool is_configured(void) const override {
+-#if CONFIG_HAL_BOARD != HAL_BOARD_SITL
+-        if (!gps._auto_config) {
+-            return true;
+-        } else {
+-            return !_unconfigured_messages;
+-        }
+-#else
+-        return true;
+-#endif // CONFIG_HAL_BOARD != HAL_BOARD_SITL
+-    }
++    bool is_configured(void) const override;
+ 
+     bool get_error_codes(uint32_t &error_codes) const override {
+         error_codes = _unconfigured_messages;
 diff --git a/libraries/SITL/SIM_GPS.cpp b/libraries/SITL/SIM_GPS.cpp
-index 31698fa..6ed2705 100644
+index 31698fa5..ffef7fb9 100644
 --- a/libraries/SITL/SIM_GPS.cpp
 +++ b/libraries/SITL/SIM_GPS.cpp
 @@ -74,6 +74,13 @@ uint32_t GPS::device_baud() const
@@ -16,7 +74,7 @@ index 31698fa..6ed2705 100644
      // the second GPS instance fails in a different way to the first;
      // the first will start sending back 3 satellites, the second just
      // stops responding when disabled.  This is not necessarily a good
-@@ -309,21 +316,66 @@ void GPS::update()
+@@ -309,21 +316,78 @@ void GPS::update()
          return;
      }
  
@@ -61,6 +119,18 @@ index 31698fa..6ed2705 100644
 +        d.course_deg = m.course_deg;
 +        d.course_acc_deg = m.course_acc_deg;
 +        d.geoid_separation = m.geoid_separation;
++        d.emission = m.emission;
++        d.gdop = m.gdop;
++        d.tdop = m.tdop;
++        d.vdop = m.vdop;
++        d.hdop = m.hdop;
++        d.ndop = m.ndop;
++        d.edop = m.edop;
++        d.week = m.week;
++        d.leap_s = m.leap_s;
++        d.time_valid = m.time_valid;
++        d.ftow_ns = m.ftow_ns;
++        d.tacc_ns = m.tacc_ns;
 +        backend->publish(&d);
 +        last_model_sequence = m.sequence;
 +        return;
@@ -92,10 +162,10 @@ index 31698fa..6ed2705 100644
      const uint32_t now_ms = AP_HAL::millis();
  
 diff --git a/libraries/SITL/SIM_GPS.h b/libraries/SITL/SIM_GPS.h
-index 1bdb583..b7f50c9 100644
+index 1bdb583d..c39421d4 100644
 --- a/libraries/SITL/SIM_GPS.h
 +++ b/libraries/SITL/SIM_GPS.h
-@@ -49,6 +49,10 @@ struct GPS_Data {
+@@ -49,6 +49,16 @@ struct GPS_Data {
      float vertical_acc;
      float speed_acc;
      uint8_t num_sats;
@@ -103,10 +173,16 @@ index 1bdb583..b7f50c9 100644
 +    uint32_t itow_ms;
 +    uint8_t fix_type, flags;
 +    float pdop, ground_speed, course_deg, course_acc_deg, geoid_separation;
++    uint8_t emission, time_valid;
++    float gdop, tdop, vdop, hdop, ndop, edop;
++    uint16_t week;
++    int8_t leap_s;
++    int32_t ftow_ns;
++    uint32_t tacc_ns;
  
      // Get course over ground [rad], where 0 = North in WGS-84 coordinate system.
      // Calculated from 2D velocity.
-@@ -147,6 +151,7 @@ private:
+@@ -147,6 +157,7 @@ private:
  
      // The last time GPS data was written [mS]
      uint32_t last_write_update_ms;
@@ -115,10 +191,10 @@ index 1bdb583..b7f50c9 100644
      // last 20 samples, allowing for up to 20 samples of delay
      GPS_Data _gps_history[20];
 diff --git a/libraries/SITL/SIM_GPS_UBLOX.cpp b/libraries/SITL/SIM_GPS_UBLOX.cpp
-index ce77a44..728c910 100644
+index ce77a44d..b946c3ff 100644
 --- a/libraries/SITL/SIM_GPS_UBLOX.cpp
 +++ b/libraries/SITL/SIM_GPS_UBLOX.cpp
-@@ -11,28 +11,187 @@ using namespace SITL;
+@@ -11,28 +11,247 @@ using namespace SITL;
  /*
    send a UBLOX GPS message
   */
@@ -228,6 +304,33 @@ index ce77a44..728c910 100644
 +        request[17]=nav.cno;
 +        request[18]=nav.static_distance;
 +        request[19]=nav.utc;
++    } else if (header[0]==6 && header[1]==0x01 &&
++               (payload_length==2 || payload_length==3 || payload_length==8)) {
++        request[3]=payload_length==2 ? 0 : 1;
++        request[4]=payload[0];
++        request[5]=payload[1];
++        if (payload_length==3) {
++            request[6]=1;
++            request[7]=payload[2];
++        } else if (payload_length==8) {
++            request[6]=6;
++            request[7]=payload[3];
++            request[8]=payload[2]+payload[4]+payload[5]+payload[6]+payload[7];
++        }
++    } else if (header[0]==6 && header[1]==0x08 && payload_length==6) {
++        uint16_t rate[3];
++        memcpy(rate, payload, sizeof(rate));
++        request[3]=1;
++        request[4]=rate[0];
++        request[5]=rate[1];
++        request[6]=rate[2];
++    } else if (header[0]==6 && header[1]==0x09 && (payload_length==12 || payload_length==13)) {
++        uint32_t mask[3];
++        memcpy(mask, payload, sizeof(mask));
++        request[3]=1;
++        request[4]=mask[0];
++        request[5]=mask[1];
++        request[6]=mask[2];
 +    }
 +}
 +
@@ -241,8 +344,9 @@ index ce77a44..728c910 100644
 +        const double *response=_sitl->state.model_sensors.gps.ubx.response;
 +        if (uint32_t(response[0])!=pending_request) { return; }
 +        if (uint8_t(response[3])==4) {
-+            ::printf("GNSS UBX configuration coverage gap: class=%u id=%u\n",
-+                     unsigned(header[0]), unsigned(header[1]));
++            ::printf("GNSS UBX configuration coverage gap: class=%u id=%u length=%u payload=%u,%u\n",
++                     unsigned(header[0]), unsigned(header[1]), unsigned(payload_length),
++                     payload_length>0 ? unsigned(payload[0]) : 0U, payload_length>1 ? unsigned(payload[1]) : 0U);
 +        } else {
 +            if (uint8_t(response[3])!=1 && uint8_t(response[3])!=2) {
 +                AP_HAL::panic("Invalid GNSS UBX configuration response");
@@ -300,6 +404,38 @@ index ce77a44..728c910 100644
 +                if (!send_ubx(0x24, (const uint8_t*)&nav, sizeof(nav), 6)) { return; }
 +                readback_sent=true;
 +            }
++            if (uint8_t(response[3])==1 && !readback_sent && header[0]==6 && header[1]==0x01) {
++                uint8_t rates[8];
++                for (uint8_t i=0; i<8; i++) {
++                    rates[i]=uint8_t(response[4+i]);
++                }
++                if (!send_ubx(0x01, rates, sizeof(rates), 6)) { return; }
++                readback_sent=true;
++            }
++            if (uint8_t(response[3])==1 && !readback_sent && header[0]==6 && header[1]==0x08) {
++                const uint16_t rate[3] {uint16_t(response[4]), uint16_t(response[5]), uint16_t(response[6])};
++                if (!send_ubx(0x08, (const uint8_t*)rate, sizeof(rate), 6)) { return; }
++                readback_sent=true;
++            }
++            if (uint8_t(response[3])==1 && !readback_sent && header[0]==6 && header[1]==0x3e) {
++                const uint8_t blocks=uint8_t(response[7]);
++                if (blocks>12) {
++                    AP_HAL::panic("Invalid GNSS UBX CFG-GNSS block count");
++                }
++                uint8_t gnss[4+8*12] {uint8_t(response[4]), uint8_t(response[5]), uint8_t(response[6]), blocks};
++                for (uint8_t i=0; i<blocks; i++) {
++                    const uint64_t packed=uint64_t(llround(response[8+i]));
++                    const uint32_t flags=uint32_t((packed>>24)&1) | uint32_t(((packed>>32)&0xff)<<16);
++                    uint8_t *block=gnss+4+8*i;
++                    block[0]=packed&0xff;
++                    block[1]=(packed>>8)&0xff;
++                    block[2]=(packed>>16)&0xff;
++                    block[3]=0;
++                    memcpy(block+4, &flags, sizeof(flags));
++                }
++                if (!send_ubx(0x3e, gnss, 4+8*blocks, 6)) { return; }
++                readback_sent=true;
++            }
 +            if (uint8_t(response[3])==1 && !readback_sent) {
 +                AP_HAL::panic("Unsupported GNSS UBX poll response");
 +            }
@@ -326,7 +462,7 @@ index ce77a44..728c910 100644
  }
  
  /*
-@@ -188,6 +347,32 @@ void GPS_UBlox::publish(const GPS_Data *d)
+@@ -188,6 +407,56 @@ void GPS_UBlox::publish(const GPS_Data *d)
  
      uint32_t _next_nav_sv_info_time = 0;
  
@@ -350,7 +486,31 @@ index ce77a44..728c910 100644
 +        pvt.s_acc = d->speed_acc * 1000.0f;
 +        pvt.head_acc = d->course_acc_deg * 1.0e5;
 +        pvt.p_dop = roundf(d->pdop * 100.0f);
-+        if (!send_ubx(MSG_PVT, (uint8_t*)&pvt, sizeof(pvt))) {
++        dop.time = d->itow_ms;
++        dop.gDOP = roundf(d->gdop * 100.0f);
++        dop.pDOP = pvt.p_dop;
++        dop.tDOP = roundf(d->tdop * 100.0f);
++        dop.vDOP = roundf(d->vdop * 100.0f);
++        dop.hDOP = roundf(d->hdop * 100.0f);
++        dop.nDOP = roundf(d->ndop * 100.0f);
++        dop.eDOP = roundf(d->edop * 100.0f);
++        struct PACKED {
++            uint32_t itow;
++            int32_t ftow;
++            int16_t week;
++            int8_t leap_s;
++            uint8_t valid;
++            uint32_t t_acc;
++        } timegps {d->itow_ms, d->ftow_ns, int16_t(d->week), d->leap_s, d->time_valid, d->tacc_ns};
++        static_assert(sizeof(timegps)==16, "NAV-TIMEGPS payload");
++        const uint8_t mon_hw[60] {}, mon_hw2[28] {};
++        const bool sent =
++            (!(d->emission & 2) || send_ubx(MSG_DOP, (uint8_t*)&dop, sizeof(dop))) &&
++            (!(d->emission & 1) || send_ubx(MSG_PVT, (uint8_t*)&pvt, sizeof(pvt))) &&
++            (!(d->emission & 4) || send_ubx(0x20, (const uint8_t*)&timegps, sizeof(timegps))) &&
++            (!(d->emission & 8) || send_ubx(0x09, mon_hw, sizeof(mon_hw), 0x0a)) &&
++            (!(d->emission & 16) || send_ubx(0x0b, mon_hw2, sizeof(mon_hw2), 0x0a));
++        if (!sent) {
 +            AP_HAL::panic("GNSS UBX navigation UART full or unavailable");
 +        }
 +        return;
@@ -360,7 +520,7 @@ index ce77a44..728c910 100644
  
      pos.time = gps_tow.ms;
 diff --git a/libraries/SITL/SIM_GPS_UBLOX.h b/libraries/SITL/SIM_GPS_UBLOX.h
-index 6ab5d01..bd56863 100644
+index 6ab5d01e..bd568635 100644
 --- a/libraries/SITL/SIM_GPS_UBLOX.h
 +++ b/libraries/SITL/SIM_GPS_UBLOX.h
 @@ -13,9 +13,30 @@ public:
@@ -396,10 +556,10 @@ index 6ab5d01..bd56863 100644
  
  };
 diff --git a/libraries/SITL/SITL.h b/libraries/SITL/SITL.h
-index 87065d7..61157c7 100644
+index 87065d77..77ee62a0 100644
 --- a/libraries/SITL/SITL.h
 +++ b/libraries/SITL/SITL.h
-@@ -57,10 +57,20 @@ class FlightAxis;
+@@ -57,10 +57,26 @@ class FlightAxis;
  // valid, the SITL GPS and barometer report them instead of simulating them
  // from the vehicle's truth.
  struct sitl_model_sensors {
@@ -419,12 +579,18 @@ index 87065d7..61157c7 100644
 +            uint8_t fix_type, flags, num_sats;
 +            float horizontal_acc, vertical_acc, speed_acc, pdop;
 +            float ground_speed, course_deg, course_acc_deg, geoid_separation;
++            uint8_t emission, time_valid;
++            float gdop, tdop, vdop, hdop, ndop, edop;
++            uint16_t week;
++            int8_t leap_s;
++            int32_t ftow_ns;
++            uint32_t tacc_ns;
 +        } ubx;
 +    } gps;
      bool baro_valid;
      float baro_pressure_pa;
      float baro_temperature_c;
-@@ -178,6 +188,8 @@ static inline sitl_fdm external_ahrs_view(const sitl_fdm &state)
+@@ -178,6 +194,8 @@ static inline sitl_fdm external_ahrs_view(const sitl_fdm &state)
  
  class SIM {
  public:

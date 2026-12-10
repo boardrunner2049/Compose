@@ -184,8 +184,8 @@ class M9NStaticHoldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         OUT.mkdir(parents=True, exist_ok=True)
-        declarations = ['discrete Integer boundaryTick(start=-1,fixed=true);', 'Real boundaryTime;']
-        equations = ['when sample(0,.25) then boundaryTick=pre(boundaryTick)+1; end when;',
+        declarations = ['discrete Integer boundaryTick(start=0,fixed=true);', 'Real boundaryTime;']
+        equations = ['when sample(.25,.25) then boundaryTick=pre(boundaryTick)+1; end when;',
                      'boundaryTime=.25*boundaryTick;']
         for name, (settings, position, velocity, period) in cls.cases.items():
             declarations.append(f'ModelicaCPSLibrary.Systems.Sensing.GNSS.VendorConfig.M9N {name}('
@@ -427,11 +427,11 @@ end M9NConfiguration;
             if sequence == 25:
                 expected = [25, 6, 0, 1, 1, 0, 2240, 230400, 1, 1]+[0]*10
             elif sequence == 26:
-                expected[2] = 0
+                expected = [26, 6, 0, 4]+[0]*16
             elif sequence == 28:
                 expected = [28, 10, 4, 1, 190000, 4, 4, 32, 1, 9]+[0]*10
             elif sequence == 29:
-                expected[1:3] = [10, 4]
+                expected = [29, 10, 4, 4]+[0]*16
             for index, value in enumerate(expected, 1):
                 self.assertAlmostEqual(row[f"receiver.configResponse[{index}]"], value, delta=1e-8)
         # Repeated polls are distinct even though their semantic payload is equal.
@@ -492,6 +492,96 @@ end M9NConfiguration;
                     for index in range(1, 21 if field == "configResponse" else 15):
                         name = f"{sensor}.{field}[{index}]"
                         self.assertAlmostEqual(coarse[sequence][name], fine[sequence][name], delta=1e-8)
+
+
+@unittest.skipUnless(os.environ.get("FIRE_TEST_OMC") == "1", "native Modelica opt-in")
+class M9NStartupTests(unittest.TestCase):
+    """CFG-MSG/RATE/GNSS/CFG requests of ArduPilot 4.6.2 startup; IF R02 pp.56,59-60,63-64,79-80,136,152,253."""
+
+    commands = [
+        (.05, [1, 6, 1, 0, 1, 7]),
+        (.10, [2, 6, 1, 1, 1, 4, 1, 1]),
+        (.15, [3, 6, 1, 1, 1, 32, 1, 5]),
+        (.17, [4, 6, 1, 1, 10, 9, 1, 5]),
+        (.19, [5, 6, 8, 0]),
+        (.21, [6, 6, 8, 1, 200, 1, 0]),
+        (.23, [7, 6, 62, 0]),
+        (.25, [8, 6, 1, 1, 1, 2, 1, 1]),
+        (.27, [9, 6, 8, 1, 20, 1, 0]),
+        (.29, [10, 6, 9, 1, 0, 65535, 0]),
+        (.31, [11, 6, 8, 1, 199.5, 1, 0]),
+        (.33, [12, 6, 1, 1, 1, 32, 1, 5, 1]),
+        (.35, [13, 6, 9, 1, 1, 0, 0]),
+        (1.05, [14, 6, 8, 1, 1000, 1, 1]),
+        (3.30, [15, 6, 8, 1, 100, 2, 1]),
+        (4.50, [16, 6, 8, 1, 70, 1, 0]),
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        OUT.mkdir(parents=True, exist_ok=True)
+        branches = []
+        for index, (instant, values) in enumerate(cls.commands):
+            vector = "{"+",".join(format(v, ".17g") for v in values+[0]*(20-len(values)))+"}"
+            branches.append(f"{'when' if index == 0 else 'elsewhen'} time>={instant} then cmd={vector};")
+        fixture = ("model M9NStartup\n"
+                   "  ModelicaCPSLibrary.Systems.Sensing.GNSS.VendorConfig.M9N r(configCommand=cmd);\n"
+                   "  discrete Real cmd[20](each start=0,each fixed=true);\nequation\n"
+                   "  r.measuredPosition={10+2*time,-4+3*time,1-time};\n  r.measuredVelocity={2,3,-1};\n  "
+                   + "\n  ".join(branches)+"\n  end when;\nend M9NStartup;")
+        script = ['loadModel(Modelica,{"4.0.0"});', f'loadFile({json.dumps(str(ROOT / "package.mo"))});',
+                  f'loadString({json.dumps(fixture)});', 'getErrorString();']
+        (OUT / "startup_res.csv").unlink(missing_ok=True)
+        script += ['simulate(M9NStartup,stopTime=4.7,numberOfIntervals=4700,tolerance=1e-9,'
+                   'outputFormat="csv",fileNamePrefix="startup",simflags="-maxStepSize=0.01");', 'getErrorString();']
+        (OUT / "startup.mos").write_text("\n".join(script)+"\n")
+        omc = tool("OMC", "omc", "C:/Program Files/OpenModelica1.27.0-64bit/bin/omc.exe")
+        run = subprocess.run([omc, "startup.mos"], cwd=OUT, capture_output=True, text=True, timeout=300)
+        log = run.stdout+run.stderr
+        (OUT / "startup.log").write_text(log)
+        if run.returncode or "The simulation finished successfully." not in log or "Warning:" in log or "Error:" in log:
+            raise AssertionError(f"Modelica startup execution failed: {OUT / 'startup.log'}")
+        cls.data = rows(OUT / "startup_res.csv")
+        cls.responses = {int(r["r.configResponse[1]"]): r for r in cls.data if r["r.configResponse[1]"]}
+        cls.epochs = observations(cls.data, "r")
+
+    def response(self, sequence, count):
+        return [self.responses[sequence][f"r.configResponse[{i}]"] for i in range(1, count+1)]
+
+    def test_request_replies_and_acceptance(self):
+        self.assertEqual(list(self.responses), list(range(1, 17)))
+        self.assertEqual(self.response(1, 12), [1, 6, 1, 1, 1, 7, 0, 1, 0, 0, 0, 0])
+        for sequence in [2, 3, 4, 6, 10, 14, 15, 16]:
+            self.assertEqual(self.response(sequence, 4)[3], 2, sequence)
+        for sequence in [8, 9, 11, 12, 13]:
+            self.assertEqual(self.response(sequence, 4)[3], 4, sequence)
+        self.assertEqual(self.response(5, 7), [5, 6, 8, 1, 200, 1, 1])
+        gnss = self.response(7, 14)
+        self.assertEqual(gnss[:8], [7, 6, 62, 1, 0, 32, 32, 6])
+        self.assertEqual([int(v) % 256 for v in gnss[8:]], [0, 1, 2, 3, 5, 6])
+        self.assertTrue(all(int(v) // 2**24 == 1 + 2**8 for v in gnss[8:]))
+
+    def test_epoch_grid_rate_changes_and_time_reference(self):
+        times = [round(row["r.navPvt[2]"], 6) for row in self.epochs.values()]
+        self.assertEqual(times[:6], [0, .2, .4, .6, .8, 1.0])
+        self.assertEqual(times[6:14], [2.0, 3.0, 3.4, 3.6, 3.8, 4.0, 4.2, 4.4])
+        self.assertEqual(times[14:16], [4.56, 4.63])
+
+    def test_emission_dop_and_time_fields(self):
+        sequences = sorted(self.epochs)
+        for sequence in sequences[1:]:
+            self.assertEqual(int(self.epochs[sequence]["r.navPvt[15]"]) & 3, 3, sequence)
+        timegps = [q for q in sequences if int(self.epochs[q]["r.navPvt[15]"]) & 4]
+        monhw = [q for q in sequences if int(self.epochs[q]["r.navPvt[15]"]) & 8]
+        self.assertEqual([b-a for a, b in zip(timegps, timegps[1:])], [5]*(len(timegps)-1))
+        self.assertEqual(timegps, monhw)
+        row = self.epochs[sequences[-1]]
+        pdop, hdop, tdop = 2, 2/math.sqrt(2), 1
+        for index, value in [(16, math.hypot(pdop, tdop)), (17, tdop), (18, math.sqrt(pdop**2-hdop**2)),
+                             (19, hdop), (20, hdop/math.sqrt(2)), (21, hdop/math.sqrt(2)),
+                             (22, 2400), (23, 18), (24, 0), (26, 7)]:
+            self.assertAlmostEqual(row[f"r.navPvt[{index}]"], value, delta=1e-9)
+        self.assertEqual(row["r.navPvt[3]"], round(1000*row["r.navPvt[2]"]))
 
 
 # Compile the actual publisher unchanged; these types stand in for unrelated HAL
@@ -635,7 +725,7 @@ static void exercise_listener() {
     capture("second-poll.ubx"); output.clear();
 
     feed(load_bytes("unsupported-input.ubx")); listener.update_read();
-    assert(fixture.gps_ubx_command[0]==4 && fixture.gps_ubx_command[1]==6 && fixture.gps_ubx_command[2]==8);
+    assert(fixture.gps_ubx_command[0]==4 && fixture.gps_ubx_command[1]==6 && fixture.gps_ubx_command[2]==0x16);
     respond(4,4); listener.update_read(); assert(output.empty());
     capture("coverage-gap.ubx");
     feed(load_bytes("bad-checksum-input.ubx")); listener.update_read();
@@ -704,6 +794,45 @@ static void exercise_listener() {
     try {exhausted.update_read();} catch(const std::runtime_error&) {panicked=true;}
     assert(panicked && fixture.gps_ubx_command[0]==INT32_MAX);
 }
+static void set_response(std::initializer_list<double> values) {
+    double response[20] {};
+    std::copy(values.begin(),values.end(),response);
+    memcpy(SITL::fixture.state.model_sensors.gps.ubx.response,response,sizeof(response));
+}
+static void exercise_config() {
+    using namespace SITL;
+    reset_fixture(); fixture.state.model_sensors.gps.ubx.present=true;
+    GPS_UBlox l; const double *c=fixture.gps_ubx_command;
+    feed(load_bytes("msg-poll-input.ubx")); l.update_read();
+    assert(c[0]==1 && c[1]==6 && c[2]==1 && c[3]==0 && c[4]==1 && c[5]==7);
+    set_response({1,6,1,1,1,7,0,1}); l.update_read(); capture("msg-reply.ubx"); output.clear();
+    feed(load_bytes("msg-write3-input.ubx")); l.update_read();
+    assert(c[0]==2 && c[3]==1 && c[4]==1 && c[5]==4 && c[6]==1 && c[7]==1 && c[8]==0);
+    set_response({2,6,1,2}); l.update_read(); capture("msg-ack.ubx"); output.clear();
+    feed(load_bytes("msg-write8-input.ubx")); l.update_read();
+    assert(c[0]==3 && c[3]==1 && c[4]==1 && c[5]==7 && c[6]==6 && c[7]==1 && c[8]==2);
+    set_response({3,6,1,4}); l.update_read(); assert(output.empty());
+    feed(load_bytes("rate-poll-input.ubx")); l.update_read();
+    assert(c[0]==4 && c[2]==8 && c[3]==0);
+    set_response({4,6,8,1,200,1,0}); l.update_read(); capture("rate-reply.ubx"); output.clear();
+    feed(load_bytes("rate-write-input.ubx")); l.update_read();
+    assert(c[0]==5 && c[3]==1 && c[4]==100 && c[5]==2 && c[6]==1);
+    set_response({5,6,8,2}); l.update_read(); output.clear();
+    feed(load_bytes("save-input.ubx")); l.update_read();
+    assert(c[0]==6 && c[2]==9 && c[3]==1 && c[4]==0 && c[5]==0x1f1f && c[6]==0 && c[7]==0);
+    set_response({6,6,9,2}); l.update_read(); capture("save-ack.ubx"); output.clear();
+    feed(load_bytes("save-device-input.ubx")); l.update_read();
+    assert(c[0]==7 && c[3]==1 && c[5]==0x1f1f);
+    set_response({7,6,9,4}); l.update_read(); assert(output.empty());
+    feed(load_bytes("gnss-poll-input.ubx")); l.update_read();
+    assert(c[0]==8 && c[2]==0x3e && c[3]==0);
+    const double gps=32*65536.+16777216.+4294967296., glonass=6+gps;
+    set_response({8,6,62,1,0,32,32,2,gps,glonass}); l.update_read(); capture("gnss-reply.ubx"); output.clear();
+    feed(load_bytes("gnss-poll-input.ubx")); l.update_read(); assert(c[0]==9);
+    set_response({9,6,62,1,0,32,32,13}); bool panicked=false;
+    try {l.update_read();} catch(const std::runtime_error&) {panicked=true;}
+    assert(panicked && output.empty());
+}
 '''
 
 MAIN = r'''
@@ -711,7 +840,7 @@ int main() {
     SITL::fixture.state.model_sensors.gps.ubx.present=true;
     SITL::GPS_UBlox encoder;
     SITL::GPS_Data d{};
-    d.from_model=true; d.itow_ms=400; d.fix_type=3; d.flags=1;
+    d.from_model=true; d.emission=1; d.itow_ms=400; d.fix_type=3; d.flags=1;
     d.latitude=47.397742; d.longitude=8.5455945; d.altitude=530;
     d.speedN=2; d.speedE=3; d.speedD=-1; d.num_sats=10;
     d.horizontal_acc=1; d.vertical_acc=1; d.speed_acc=.1f;
@@ -728,6 +857,14 @@ int main() {
         out.write((const char*)SITL::output.data(),SITL::output.size());
     }
     d.pdop=2;
+    d.emission=31; d.gdop=2.5f; d.tdop=1; d.vdop=1.414f; d.hdop=1.414f; d.ndop=1; d.edop=1;
+    d.week=2400; d.leap_s=18; d.ftow_ns=-5; d.tacc_ns=50; d.time_valid=7;
+    SITL::output.clear(); encoder.publish(&d);
+    {std::ofstream all("all.ubx",std::ios::binary); all.write((const char*)SITL::output.data(),SITL::output.size());}
+    SITL::output.clear(); SITL::output_capacity=30; bool panicked=false;
+    try {encoder.publish(&d);} catch(const std::runtime_error&) {panicked=true;}
+    assert(panicked && SITL::output.size()==26);
+    SITL::output_capacity=SIZE_MAX; d.emission=1;
     SITL::fixture.state.model_sensors.gps.ubx.present=false;
     d.from_model=false; d.have_lock=true; SITL::output.clear(); encoder.publish(&d);
     std::ofstream out("stock.ubx",std::ios::binary);
@@ -735,6 +872,7 @@ int main() {
     SITL::output.clear(); SITL::output_capacity=6; encoder.publish(&d);
     assert(SITL::output.size()==6); // Stock header write survives a full payload buffer.
     exercise_listener();
+    exercise_config();
 }
 '''
 
@@ -792,7 +930,16 @@ class M9NEncoderTests(unittest.TestCase):
         port_payload = struct.pack("<BBHIIHHHH", 1, 0, 0, 2240, 230400, 1, 1, 0, 0)
         (target / "port-write-input.ubx").write_bytes(packet(6, 0, port_payload))
         (target / "write-input.ubx").write_bytes(packet(6, 36, nav5))
-        (target / "unsupported-input.ubx").write_bytes(packet(6, 8))
+        (target / "unsupported-input.ubx").write_bytes(packet(6, 0x16))
+        (target / "msg-poll-input.ubx").write_bytes(packet(6, 1, bytes([1, 7])))
+        (target / "msg-write3-input.ubx").write_bytes(packet(6, 1, bytes([1, 4, 1])))
+        (target / "msg-write8-input.ubx").write_bytes(packet(6, 1, bytes([1, 7, 0, 1, 0, 0, 2, 0])))
+        (target / "rate-poll-input.ubx").write_bytes(packet(6, 8))
+        (target / "rate-write-input.ubx").write_bytes(packet(6, 8, struct.pack("<HHH", 100, 2, 1)))
+        save = struct.pack("<III", 0, 0x1f1f, 0)
+        (target / "save-input.ubx").write_bytes(packet(6, 9, save))
+        (target / "save-device-input.ubx").write_bytes(packet(6, 9, save+b"\x01"))
+        (target / "gnss-poll-input.ubx").write_bytes(packet(6, 0x3e))
         (target / "identity-poll-input.ubx").write_bytes(packet(10, 4))
         (target / "identity-shape-input.ubx").write_bytes(packet(10, 4, b"\x00"))
         valget = struct.pack("<BBH9I", 0, 0, 0, *([0x20110021]*9))
@@ -881,6 +1028,24 @@ int main(int argc, char **argv) {
                                b"FWVER=SPG 4.04", b"PROTVER=32.01", b"MOD=NEO-M9N")
         self.assertEqual(decode_ubx((self.target / "identity-reply.ubx").read_bytes()),
                          [(10, 4, identity)])
+
+    def test_config_poll_replies_and_acks(self):
+        block = lambda gnss: bytes([gnss, 0, 32, 0, 1, 0, 1, 0])
+        for name, expected in [
+                ("msg-reply", [(6, 1, bytes([1, 7, 0, 1, 0, 0, 0, 0])), (5, 1, b"\x06\x01")]),
+                ("msg-ack", [(5, 1, b"\x06\x01")]),
+                ("rate-reply", [(6, 8, struct.pack("<HHH", 200, 1, 0)), (5, 1, b"\x06\x08")]),
+                ("save-ack", [(5, 1, b"\x06\x09")]),
+                ("gnss-reply", [(6, 0x3e, bytes([0, 32, 32, 2])+block(0)+block(6)), (5, 1, b"\x06\x3e")])]:
+            self.assertEqual(decode_ubx((self.target / f"{name}.ubx").read_bytes()), expected, name)
+
+    def test_epoch_message_order_and_payloads(self):
+        packets = decode_ubx((self.target / "all.ubx").read_bytes())
+        self.assertEqual([(c, i, len(p)) for c, i, p in packets],
+                         [(1, 4, 18), (1, 7, 92), (1, 0x20, 16), (10, 9, 60), (10, 0x0b, 28)])
+        self.assertEqual(struct.unpack("<I7H", packets[0][2]), (400, 250, 200, 100, 141, 141, 100, 100))
+        self.assertEqual(struct.unpack("<IihbBI", packets[2][2]), (400, -5, 2400, 18, 7, 50))
+        self.assertEqual(packets[3][2]+packets[4][2], bytes(88))
 
     def test_nav_pvt_units_validity_and_stock_branch(self):
         payloads = []

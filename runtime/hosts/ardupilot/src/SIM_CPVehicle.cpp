@@ -463,7 +463,7 @@ void CPVehicle::read_model_sensors()
             }
             return result != CPV_UNSUPPORTED;
         };
-        double pvt[14] {}, command[20] {};
+        double pvt[26] {}, command[20] {};
         auto &m = gps.ubx;
         const bool pvt_present = optional("gnss_ubx_pvt", pvt, ARRAY_SIZE(pvt));
         const bool response_present = optional("gnss_ubx_response", m.response, ARRAY_SIZE(m.response));
@@ -473,11 +473,19 @@ void CPVehicle::read_model_sensors()
         }
         if (pvt_present) {
             // Integer-valued fields must be checked before narrowing FMI Float64.
-            const uint8_t integer_fields[] = {0, 2, 3, 4, 5};
-            for (uint8_t i : integer_fields) {
-                const double maximum = i == 0 ? UINT32_MAX : i == 2 ? 604799999 : 255;
-                if (pvt[i] < 0 || pvt[i] > maximum || floor(pvt[i]) < pvt[i]) {
+            const struct { uint8_t index; double minimum, maximum; } integer_fields[] = {
+                {0, 0, UINT32_MAX}, {2, 0, 604799999}, {3, 0, 255}, {4, 0, 255}, {5, 0, 255},
+                {14, 0, 31}, {21, 0, INT16_MAX}, {22, INT8_MIN, INT8_MAX}, {23, -500000, 500000},
+                {24, 0, UINT32_MAX}, {25, 0, 255}};
+            for (const auto &f : integer_fields) {
+                const double v = pvt[f.index];
+                if (v < f.minimum || v > f.maximum || floor(v) < v) {
                     fail("invalid GNSS UBX integer field", CPV_ERR_FMU);
+                }
+            }
+            for (uint8_t i : {9, 15, 16, 17, 18, 19, 20}) {
+                if (!(pvt[i] >= 0 && pvt[i] <= 655.35)) {
+                    fail("invalid GNSS UBX DOP field", CPV_ERR_FMU);
                 }
             }
             m.present = true;
@@ -500,6 +508,18 @@ void CPVehicle::read_model_sensors()
             m.course_deg = pvt[11];
             m.course_acc_deg = pvt[12];
             m.geoid_separation = pvt[13];
+            m.emission = uint8_t(pvt[14]);
+            m.gdop = pvt[15];
+            m.tdop = pvt[16];
+            m.vdop = pvt[17];
+            m.hdop = pvt[18];
+            m.ndop = pvt[19];
+            m.edop = pvt[20];
+            m.week = uint16_t(pvt[21]);
+            m.leap_s = int8_t(pvt[22]);
+            m.ftow_ns = int32_t(pvt[23]);
+            m.tacc_ns = uint32_t(pvt[24]);
+            m.time_valid = uint8_t(pvt[25]);
         }
     }
     if (model_baro) {
